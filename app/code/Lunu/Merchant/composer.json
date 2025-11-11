@@ -1,7 +1,7 @@
 {
     "name": "lunu/magento2-plugin",
     "type": "magento2-module",
-    "description": "Cryptocurrency payment gateway. The customer enters the type of cryptocurrency he/she wishes to use as payment at checkout. The site then launches the Lunu Widget which converts cryptos to local currency, with payment going to the retailer’s online account in fiat.",
+    "description": "Accept cryptocurrency payments (Bitcoin, Ethereum, BNB, TRX, and more) in your Magento 2 store with automatic conversion to fiat currency. Secure, fast, and easy integration with the Lunu payment gateway.",
     "version": "2.0.1",
     "keywords": [
         "lunu",
@@ -14,22 +14,36 @@
         "gateway",
         "payment",
         "magento",
+        "magento2",
         "btc",
         "eth",
         "trx",
-        "bnb"
+        "bnb",
+        "crypto payments",
+        "payment gateway"
     ],
     "authors": [
         {
             "name": "Lunu Solutions GmbH",
-            "homepage": "https://lunu.io"
+            "email": "support@lunu.io",
+            "homepage": "https://lunu.io",
+            "role": "Developer"
         }
     ],
     "license": "MIT",
     "homepage": "https://lunu.io",
+    "support": {
+        "email": "support@lunu.io",
+        "docs": "https://docs.lunupay.com/"
+    },
     "require": {
-      "ext-curl": "*",
-      "ext-json": "*"
+        "php": ">=7.3.0",
+        "magento/framework": ">=102.0.0",
+        "magento/module-payment": ">=100.3.0",
+        "magento/module-checkout": ">=100.3.0",
+        "magento/module-sales": ">=102.0.0",
+        "ext-curl": "*",
+        "ext-json": "*"
     },
     "autoload": {
         "files": ["registration.php"],

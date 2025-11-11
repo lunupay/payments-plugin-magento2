@@ -1,10 +1,11 @@
 /**
- * Lunu payment method model
+ * Lunu payment method registration
  *
  * @category    Lunu
  * @package     Lunu_Merchant
  * @author      Lunu Solutions GmbH
  * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license     https://opensource.org/licenses/MIT The MIT License (MIT)
  */
 /*browser:true*/
 /*global define*/

@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Lunu PlaceOrder controller
  *
@@ -6,6 +8,7 @@
  * @package     Lunu_Merchant
  * @author      Lunu Solutions GmbH
  * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license     https://opensource.org/licenses/MIT The MIT License (MIT)
  */
 
 namespace Lunu\Merchant\Controller\Payment;
@@ -14,45 +17,85 @@ use Lunu\Merchant\Model\Payment as LunuPayment;
 use Magento\Checkout\Model\Session;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Sales\Model\OrderFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Controller\Result\JsonFactory;
+use Magento\Quote\Api\CartRepositoryInterface;
 
-
-class PlaceOrder extends Action {
+/**
+ * Place order and initiate Lunu payment
+ */
+class PlaceOrder extends Action implements HttpPostActionInterface
+{
+    /**
+     * @var OrderFactory
+     */
     protected $orderFactory;
-    protected $lunu_payment;
+
+    /**
+     * @var LunuPayment
+     */
+    protected $lunuPayment;
+
+    /**
+     * @var Session
+     */
     protected $checkoutSession;
+
+    /**
+     * @var ScopeConfigInterface
+     */
     protected $scopeConfig;
 
-    protected $_eventManager;
+    /**
+     * @var CartRepositoryInterface
+     */
     protected $quoteRepository;
 
+    /**
+     * @var JsonFactory
+     */
+    protected $resultJsonFactory;
+
+    /**
+     * PlaceOrder constructor.
+     *
+     * @param Context $context
+     * @param OrderFactory $orderFactory
+     * @param Session $checkoutSession
+     * @param LunuPayment $lunuPayment
+     * @param ScopeConfigInterface $scopeConfig
+     * @param CartRepositoryInterface $quoteRepository
+     * @param JsonFactory $resultJsonFactory
+     */
     public function __construct(
-        \Magento\Framework\Event\ManagerInterface $eventManager,
-        \Magento\Quote\Api\CartRepositoryInterface $quoteRepository,
         Context $context,
         OrderFactory $orderFactory,
         Session $checkoutSession,
-        LunuPayment $lunu_payment,
-        ScopeConfigInterface $scopeConfig
+        LunuPayment $lunuPayment,
+        ScopeConfigInterface $scopeConfig,
+        CartRepositoryInterface $quoteRepository,
+        JsonFactory $resultJsonFactory
     ) {
         parent::__construct($context);
-        $this->quoteRepository = $quoteRepository;
-        $this->_eventManager = $eventManager;
         $this->orderFactory = $orderFactory;
-        $this->lunuPayment = $lunu_payment;
+        $this->lunuPayment = $lunuPayment;
         $this->checkoutSession = $checkoutSession;
         $this->scopeConfig = $scopeConfig;
+        $this->quoteRepository = $quoteRepository;
+        $this->resultJsonFactory = $resultJsonFactory;
     }
 
-    protected function _getCheckout() {
-        return $this->_objectManager->get('Magento\Checkout\Model\Session');
-    }
-
-    public function execute() {
-        $id = $this->checkoutSession->getLastOrderId();
-
-        $order = $this->orderFactory->create()->load($id);
+    /**
+     * Execute place order action
+     *
+     * @return void
+     */
+    public function execute()
+    {
+        $orderId = $this->checkoutSession->getLastOrderId();
+        $order = $this->orderFactory->create()->load($orderId);
         $response = $this->getResponse();
 
         if (!$order->getIncrementId()) {
@@ -63,21 +106,18 @@ class PlaceOrder extends Action {
             return;
         }
 
-        $lunuPayment = $this->lunuPayment;
-        $responseData = $lunuPayment->getLunuRequest($order);
+        $responseData = $this->lunuPayment->getLunuRequest($order);
 
         if (empty($responseData)) {
-            $responseData = array(
+            $responseData = [
                 'success' => false,
-                'reason' => $lunuPayment->errorMessage . "
-" . $lunuPayment->rowBody
-            );
+                'reason' => $this->lunuPayment->errorMessage . "\n" . $this->lunuPayment->rowBody
+            ];
         } else {
-            /// Restores Cart
-            $quoteRepository = $this->quoteRepository;
-            $quote = $quoteRepository->get($order->getQuoteId());
+            // Restore cart so customer can retry if payment fails
+            $quote = $this->quoteRepository->get($order->getQuoteId());
             $quote->setIsActive(1);
-            $quoteRepository->save($quote);
+            $this->quoteRepository->save($quote);
         }
 
         $response->setBody(json_encode($responseData));

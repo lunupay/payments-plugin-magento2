@@ -1,20 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Lunu admin default configuration
+ *
+ * @category  Lunu
+ * @package   Lunu_Merchant
+ * @author    Lunu Solutions GmbH
+ * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license   https://opensource.org/licenses/MIT The MIT License (MIT)
+ */
+-->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
     <default>
-        <lunu_merchant>
-            <app_id></app_id>
-            <api_secret></api_secret>
-            <test>
-                <enabled>0</enabled>
-            </test>
-            <sandbox_app_id>fcb412e5-6d19-44d3-bdb0-269785c54604</sandbox_app_id>
-            <sandbox_api_secret>c59fae9b-2c07-4a5a-8ad3-f2749438b2a0</sandbox_api_secret>
-            <payment_timeout>0</payment_timeout>
-            <lunu_gift_enabled>
-                <enabled>0</enabled>
-            </lunu_gift_enabled>
-            <logs_enabled>
-                <enabled>0</enabled>
-            </logs_enabled>
-        </lunu_merchant>
+        <payment>
+            <lunu_merchant>
+                <active>0</active>
+                <app_id></app_id>
+                <api_secret></api_secret>
+                <test>0</test>
+                <sandbox_app_id>8ce43c7a-2143-467c-b8b5-fa748c598ddd</sandbox_app_id>
+                <sandbox_api_secret>f1819284-031e-42ad-8832-87c0f1145696</sandbox_api_secret>
+                <payment_timeout>3600</payment_timeout>
+                <lunu_gift_enabled>0</lunu_gift_enabled>
+                <logs_enabled>0</logs_enabled>
+            </lunu_merchant>
+        </payment>
     </default>
 </config>

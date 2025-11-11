@@ -1,13 +1,14 @@
 <?xml version="1.0"?>
 <!--
 /**
-* Lunu admin configuration
-*
-* @category  Lunu
-* @package   Lunu_Merchant
-* @author    Lunu Solutions GmbH
-* @copyright   Lunu Solutions GmbH (https://lunu.io)
-*/
+ * Lunu admin configuration
+ *
+ * @category  Lunu
+ * @package   Lunu_Merchant
+ * @author    Lunu Solutions GmbH
+ * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license   https://opensource.org/licenses/MIT The MIT License (MIT)
+ */
 -->
 <config
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -48,8 +49,9 @@
                   <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
               </field>
               <field id="logs_enabled" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="1" showInStore="0">
-                  <label>Logs enabled</label>
+                  <label>Enable Logging</label>
                   <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                  <comment>Enable detailed logging to var/log/lunu.log for debugging purposes</comment>
               </field>
             </group>
         </section>

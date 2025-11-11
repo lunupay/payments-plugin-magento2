@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Lunu payment method model
  *
@@ -6,7 +8,9 @@
  * @package     Lunu_Merchant
  * @author      Lunu Solutions GmbH
  * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license     https://opensource.org/licenses/MIT The MIT License (MIT)
  */
+
 namespace Lunu\Merchant\Model;
 
 use Magento\Directory\Model\CountryFactory;
@@ -28,78 +32,103 @@ use Magento\Sales\Model\Order;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Sales\Api\OrderManagementInterface;
 use Magento\Sales\Model\Order\Email\Sender\OrderSender;
+use Psr\Log\LoggerInterface;
 
-DEFINE('LUNUPAYMENT_STATUS_PENDING', 'pending');
-DEFINE('LUNUPAYMENT_STATUS_PAID', 'paid');
-DEFINE('LUNUPAYMENT_STATUS_FAILED', 'failed');
-DEFINE('LUNUPAYMENT_STATUS_EXPIRED', 'expired');
-DEFINE('LUNUPAYMENT_STATUS_CANCELED', 'canceled');
-DEFINE('LUNUPAYMENT_STATUS_AWAITING_CONFIRMATION', 'awaiting_payment_confirmation');
-DEFINE('LUNUPAYMENT_SERVER_NAME', (isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : ''));
+/**
+ * Lunu Payment Gateway Model
+ */
+class Payment extends AbstractMethod
+{
+    // Payment statuses
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_PAID = 'paid';
+    public const STATUS_FAILED = 'failed';
+    public const STATUS_EXPIRED = 'expired';
+    public const STATUS_CANCELED = 'canceled';
+    public const STATUS_AWAITING_CONFIRMATION = 'awaiting_payment_confirmation';
 
-$LUNUPAYMENT_DEV = strpos(LUNUPAYMENT_SERVER_NAME, 'dev.lunu.io') !== false;
-$LUNUPAYMENT_RC = strpos(LUNUPAYMENT_SERVER_NAME, 'rc.lunu.io') !== false;
-$LUNUPAYMENT_TESTING = strpos(LUNUPAYMENT_SERVER_NAME, 'testing.lunu.io') !== false;
-$LUNUPAYMENT_SANDBOX = strpos(LUNUPAYMENT_SERVER_NAME, 'sandbox.lunu.io') !== false;
+    // Plugin version and identification
+    public const VERSION = '2.0.1';
+    public const USER_AGENT_ORIGIN = 'Lunu Magento 2';
+    public const CODE = 'lunu_merchant';
+    public const LUNU_DEFAULT_EXPIRES = 3600;
 
-DEFINE('LUNUPAYMENT_PROCESSING_ENDPOINT', (
-   $LUNUPAYMENT_DEV
-        ? 'api.dev'
-        : (
-            $LUNUPAYMENT_RC
-                ? 'api.rc'
-                : (
-                    $LUNUPAYMENT_TESTING
-                        ? 'api.testing'
-                        : (
-                            $LUNUPAYMENT_SANDBOX
-                              ? 'api.sandbox'
-                              : 'api'
-                        )
-                )
-        )
-));
+    // API endpoints
+    private const API_ENDPOINT_PRODUCTION = 'api.lunupay.com';
+    private const API_ENDPOINT_SANDBOX = 'api.sandbox.lunupay.com';
+    private const WIDGET_VERSION_PRODUCTION = 'alpha';
+    private const WIDGET_VERSION_SANDBOX = 'sandbox';
 
-DEFINE('LUNUPAYMENT_WIDGET_VERSION', (
-    $LUNUPAYMENT_DEV
-        ? 'beta'
-        : (
-            $LUNUPAYMENT_RC
-                ? 'rc'
-                : (
-                    $LUNUPAYMENT_TESTING
-                        ? 'testing'
-                        : ($LUNUPAYMENT_SANDBOX ? 'sandbox' : 'alpha')
-                  )
-        )
-));
+    /**
+     * @var string
+     */
+    protected $_code = self::CODE;
 
-// DEFINE('LUNUPAYMENT_PROCESSING_ENDPOINT_SANDBOX', 'api.sandbox');
-// DEFINE('LUNUPAYMENT_WIDGET_SANDBOX', 'sandbox');
-
-DEFINE('LUNUPAYMENT_PROCESSING_ENDPOINT_SANDBOX', 'api.testing');
-DEFINE('LUNUPAYMENT_WIDGET_SANDBOX', 'testing');
-
-// DEFINE('LUNUPAYMENT_PROCESSING_ENDPOINT_SANDBOX', 'api.dev');
-// DEFINE('LUNUPAYMENT_WIDGET_SANDBOX', 'beta');
-
-
-class Payment extends AbstractMethod {
-    const LUNU_DEFAULT_EXPIRES = 3600;
-    const VERSION = '2.0.1';
-    const USER_AGENT_ORIGIN = 'Lunu Magento_2.3.x';
-    const CODE = 'lunu_merchant';
-
-    protected $_code = 'lunu_merchant';
+    /**
+     * @var bool
+     */
     protected $_isInitializeNeeded = true;
+
+    /**
+     * @var UrlInterface
+     */
     protected $urlBuilder;
+
+    /**
+     * @var StoreManagerInterface
+     */
     protected $storeManager;
+
+    /**
+     * @var OrderManagementInterface
+     */
     protected $orderManagement;
+
+    /**
+     * @var Order
+     */
+    private $order;
+
+    /**
+     * @var OrderSender
+     */
     private $orderSender;
 
+    /**
+     * @var LoggerInterface
+     */
+    private $lunuLogger;
+
+    /**
+     * @var string
+     */
     public $errorMessage = '';
+
+    /**
+     * @var string
+     */
     public $rowBody = '';
 
+    /**
+     * Payment constructor.
+     *
+     * @param Context $context
+     * @param Registry $registry
+     * @param ExtensionAttributesFactory $extensionFactory
+     * @param AttributeValueFactory $customAttributeFactory
+     * @param Data $paymentData
+     * @param ScopeConfigInterface $scopeConfig
+     * @param Logger $logger
+     * @param UrlInterface $urlBuilder
+     * @param StoreManagerInterface $storeManager
+     * @param OrderManagementInterface $orderManagement
+     * @param Order $order
+     * @param OrderSender $orderSender
+     * @param LoggerInterface $lunuLogger
+     * @param array $data
+     * @param AbstractResource|null $resource
+     * @param AbstractDb|null $resourceCollection
+     */
     public function __construct(
         Context $context,
         Registry $registry,
@@ -113,6 +142,7 @@ class Payment extends AbstractMethod {
         OrderManagementInterface $orderManagement,
         Order $order,
         OrderSender $orderSender,
+        LoggerInterface $lunuLogger,
         array $data = [],
         AbstractResource $resource = null,
         AbstractDb $resourceCollection = null
@@ -135,297 +165,347 @@ class Payment extends AbstractMethod {
         $this->orderManagement = $orderManagement;
         $this->order = $order;
         $this->orderSender = $orderSender;
+        $this->lunuLogger = $lunuLogger;
     }
 
-    public function lunu_log($message = '', $data = null) {
+    /**
+     * Log Lunu payment operations
+     *
+     * @param string $message
+     * @param mixed $data
+     * @return void
+     */
+    private function lunuLog(string $message = '', $data = null): void
+    {
         $this->errorMessage = $message;
-//        if (!$this->getConfigData('lunu_gift_enabled')) {
-//            return;
-//        }
-        ob_start();
-        var_dump($data);
-        file_put_contents(
-            dirname(dirname(dirname(dirname(dirname(dirname(__FILE__)))))) . '/var/log/lunu_log.txt',
-            date('Y-m-d H:i:s') . ' ' . $message . ' ' . ob_get_clean() . PHP_EOL,
-            FILE_APPEND
-        );
+        
+        if (!$this->getConfigData('logs_enabled')) {
+            return;
+        }
+
+        $logData = [
+            'message' => $message,
+            'data' => $data
+        ];
+
+        $this->lunuLogger->info('Lunu Payment: ' . $message, $logData);
     }
 
-    public function request(
-        $route = '',
-        $data = array(),
-        $headers = array()
-    ) {
-        $sandbox = $this->getConfigData('test');
-        $app_id = $this->getConfigData($sandbox ? 'sandbox_app_id' : 'app_id');
-        $api_secret = $this->getConfigData($sandbox ? 'sandbox_api_secret' : 'api_secret');
+    /**
+     * Get API endpoint based on environment
+     *
+     * @param bool $sandbox
+     * @return string
+     */
+    private function getApiEndpoint(bool $sandbox): string
+    {
+        return $sandbox ? self::API_ENDPOINT_SANDBOX : self::API_ENDPOINT_PRODUCTION;
+    }
 
-        # Check if credentials was passed
-        if (empty($app_id) || empty($api_secret)) {
-            $this->lunu_log('Auth token missing');
+    /**
+     * Get widget version based on environment
+     *
+     * @param bool $sandbox
+     * @return string
+     */
+    private function getWidgetVersion(bool $sandbox): string
+    {
+        return $sandbox ? self::WIDGET_VERSION_SANDBOX : self::WIDGET_VERSION_PRODUCTION;
+    }
+
+    /**
+     * Make API request to Lunu processing service
+     *
+     * @param string $route
+     * @param array $data
+     * @param array $headers
+     * @return array|null
+     */
+    public function request(
+        string $route = '',
+        array $data = [],
+        array $headers = []
+    ): ?array {
+        $sandbox = (bool)$this->getConfigData('test');
+        $appId = $this->getConfigData($sandbox ? 'sandbox_app_id' : 'app_id');
+        $apiSecret = $this->getConfigData($sandbox ? 'sandbox_api_secret' : 'api_secret');
+
+        // Check if credentials were passed
+        if (empty($appId) || empty($apiSecret)) {
+            $this->lunuLog('Auth token missing');
             return null;
         }
 
-        $url = 'https://' . (
-            $sandbox
-                ? LUNUPAYMENT_PROCESSING_ENDPOINT_SANDBOX
-                : LUNUPAYMENT_PROCESSING_ENDPOINT
-        ) . '.lunu.io/api/v1/payments/' . $route;
+        $url = 'https://' . $this->getApiEndpoint($sandbox) . '/api/v1/payments/' . $route;
 
         $curl = curl_init($url);
-        curl_setopt_array($curl, array(
-            CURLOPT_POST => 1,
-            CURLOPT_RETURNTRANSFER => 1
-        ));
-        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($curl, CURLOPT_HTTPHEADER, array_merge(array(
-            'Authorization: Basic ' . base64_encode($app_id . ':' . $api_secret)
-        ), $headers));
-        curl_setopt($curl, CURLOPT_USERAGENT, self::USER_AGENT_ORIGIN . ' v' . self::VERSION);
-        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
+        if ($curl === false) {
+            $this->lunuLog('Failed to initialize cURL');
+            return null;
+        }
 
-        $raw_response = $this->rowBody = curl_exec($curl);
-        $decoded_response = json_decode($raw_response, true);
-        $response = $decoded_response ? $decoded_response : $raw_response;
-        $http_status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_setopt_array($curl, [
+            CURLOPT_POST => 1,
+            CURLOPT_RETURNTRANSFER => 1,
+            CURLOPT_POSTFIELDS => json_encode($data),
+            CURLOPT_HTTPHEADER => array_merge([
+                'Authorization: Basic ' . base64_encode($appId . ':' . $apiSecret),
+                'Content-Type: application/json'
+            ], $headers),
+            CURLOPT_USERAGENT => self::USER_AGENT_ORIGIN . ' v' . self::VERSION,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2
+        ]);
+
+        $rawResponse = curl_exec($curl);
+        $this->rowBody = $rawResponse !== false ? $rawResponse : '';
+        
+        if ($rawResponse === false) {
+            $error = curl_error($curl);
+            curl_close($curl);
+            $this->lunuLog('cURL error', ['error' => $error]);
+            return null;
+        }
+
+        $decodedResponse = json_decode($rawResponse, true);
+        $response = $decodedResponse ?: $rawResponse;
+        $httpStatus = curl_getinfo($curl, CURLINFO_HTTP_CODE);
 
         curl_close($curl);
 
+        // Remove sensitive data from logs
         unset($data['email']);
 
-        if ($http_status === 200 && !empty($response['response'])) {
-            $this->lunu_log('Request', array(
+        if ($httpStatus === 200 && !empty($response['response'])) {
+            $this->lunuLog('API Request successful', [
                 'url' => $url,
                 'request_data' => $data,
-                'status' => $http_status,
-                'body' => $raw_response
-            ));
+                'status' => $httpStatus
+            ]);
             return $response['response'];
         }
 
-        $this->lunu_log('Error of request to the Lunu processing service', array(
+        $this->lunuLog('API Request failed', [
             'url' => $url,
             'request_data' => $data,
-            'status' => $http_status,
-            'body' => $raw_response
-        ));
+            'status' => $httpStatus,
+            'body' => $rawResponse
+        ]);
+        
         return null;
     }
 
-
-    public function getLunuRequest(Order $order) {
+    /**
+     * Create Lunu payment request for order
+     *
+     * @param Order $order
+     * @return array|null
+     */
+    public function getLunuRequest(Order $order): ?array
+    {
         $order->setCanSendNewEmailFlag(false);
 
-        $shop_order_id = $order->getIncrementId();
-        $description = [
-            'Order #' . $shop_order_id
-        ];
+        $shopOrderId = $order->getIncrementId();
+        $description = ['Order #' . $shopOrderId];
+        
         foreach ($order->getAllItems() as $item) {
-            $description[] = number_format($item->getQtyOrdered(), 0) . ' × ' . $item->getName();
+            $description[] = number_format((float)$item->getQtyOrdered(), 0) . ' × ' . $item->getName();
         }
 
-        $urlBuilder =  $this->urlBuilder;
-
-        $payment_timeout = intval(trim($this->getConfigData('payment_timeout') ?? ''));
-
-        if ($payment_timeout < 1) {
-            $payment_timeout = self::LUNU_DEFAULT_EXPIRES;
+        $paymentTimeout = (int)trim((string)$this->getConfigData('payment_timeout'));
+        if ($paymentTimeout < 1) {
+            $paymentTimeout = self::LUNU_DEFAULT_EXPIRES;
         }
 
         $time = time();
 
-//        echo implode(" ", array(
-//            'email' => $order->getCustomerEmail(),
-//            'shop_order_id' => $shop_order_id,
-//            'callback_url' => $urlBuilder->getUrl('lunu/payment/callback'),
-//            'amount' => '' . floatval($order->getGrandTotal()),
-//            'fiat_code' => '' . $order->getOrderCurrencyCode(),
-//            'amount_of_shipping' => '' . floatval($order->getShippingInclTax()),
-//            'description' => join(', ', $description),
-//            'expires' => date("c", $time + $payment_timeout),
-//        ));
-
-        $lunu_payment = $this->request('create', array(
+        $lunuPayment = $this->request('create', [
             'email' => $order->getCustomerEmail(),
-            'shop_order_id' => $shop_order_id,
-            'callback_url' => $urlBuilder->getUrl('lunu/payment/callback'),
-            'amount' => '' . floatval($order->getGrandTotal()),
-            'fiat_code' => '' . $order->getOrderCurrencyCode(),
-            'amount_of_shipping' => '' . floatval($order->getShippingInclTax()),
-            'description' => join(', ', $description),
-            'expires' => date("c", $time + $payment_timeout),
-        ), array(
-            'Idempotence-Key: magento_' . $time . '_' . $shop_order_id,
-            'Content-Type: application/json'
-        ));
+            'shop_order_id' => $shopOrderId,
+            'callback_url' => $this->urlBuilder->getUrl('lunu/payment/callback'),
+            'amount' => (string)(float)$order->getGrandTotal(),
+            'fiat_code' => (string)$order->getOrderCurrencyCode(),
+            'amount_of_shipping' => (string)(float)$order->getShippingInclTax(),
+            'description' => implode(', ', $description),
+            'expires' => date("c", $time + $paymentTimeout),
+        ], [
+            'Idempotence-Key: magento_' . $time . '_' . $shopOrderId
+        ]);
 
-        if (empty($lunu_payment)) {
+        if (empty($lunuPayment)) {
             return null;
         }
 
-
-        $lunu_payment_id = $lunu_payment['id'];
-        $confirmation_token = $lunu_payment['confirmation_token'];
-        if (empty($lunu_payment_id) || empty($confirmation_token)) {
-            $this->lunu_log('Invalid callback data', array(
-                'payment' => $lunu_payment
-            ));
+        $lunuPaymentId = $lunuPayment['id'] ?? null;
+        $confirmationToken = $lunuPayment['confirmation_token'] ?? null;
+        
+        if (empty($lunuPaymentId) || empty($confirmationToken)) {
+            $this->lunuLog('Invalid payment response', ['payment' => $lunuPayment]);
             return null;
         }
 
         $payment = $order->getPayment();
-        $payment->setAdditionalInformation('lunu_payment_id', $lunu_payment_id);
-        $payment->setAdditionalInformation('lunu_payment_status', LUNUPAYMENT_STATUS_PENDING);
+        $payment->setAdditionalInformation('lunu_payment_id', $lunuPaymentId);
+        $payment->setAdditionalInformation('lunu_payment_status', self::STATUS_PENDING);
         $payment->save();
 
-
-        return array(
+        $sandbox = (bool)$this->getConfigData('test');
+        
+        return [
             'status' => true,
-            'payment_url' => 'https://widget.lunu.io/' . (
-                $this->getConfigData('test')
-                    ? LUNUPAYMENT_WIDGET_SANDBOX
-                    : LUNUPAYMENT_WIDGET_VERSION
-            ) . '/#/?' . http_build_query(array(
-                'action' => 'select',
-                'token' => $confirmation_token,
-                'success' => $urlBuilder->getUrl('checkout/onepage/success'),
-                'cancel' => $urlBuilder->getUrl('lunu/payment/cancelOrder'),
-                'enableLunuGift' => $this->getConfigData('lunu_gift_enabled')
-            ))
-        );
+            'payment_url' => 'https://widget.lunupay.com/' . 
+                $this->getWidgetVersion($sandbox) . 
+                '/#/?' . http_build_query([
+                    'action' => 'select',
+                    'token' => $confirmationToken,
+                    'success' => $this->urlBuilder->getUrl('checkout/onepage/success'),
+                    'cancel' => $this->urlBuilder->getUrl('lunu/payment/cancelOrder'),
+                    'enableLunuGift' => $this->getConfigData('lunu_gift_enabled')
+                ])
+        ];
     }
 
-    public function validateLunuCallback() {
-        $callback_json_input = file_get_contents('php://input');
-        $callback_data = json_decode($callback_json_input, true);
+    /**
+     * Validate and process Lunu payment callback
+     *
+     * @return void
+     */
+    public function validateLunuCallback(): void
+    {
+        $callbackJsonInput = file_get_contents('php://input');
+        $callbackData = json_decode($callbackJsonInput, true);
 
-        $this->lunu_log('Callback payment', $callback_data);
+        $this->lunuLog('Payment callback received', $callbackData);
 
-        if (!is_array($callback_data)) {
-            $this->lunu_log('Empty callback data', array(
-                'json' => $callback_json_input
-            ));
+        if (!is_array($callbackData)) {
+            $this->lunuLog('Invalid callback data', ['json' => $callbackJsonInput]);
             return;
         }
 
-        $callback_payment_id = $callback_data['id'];
-        if (empty($callback_payment_id)) {
-            $this->lunu_log('Empty payment id in callback data', array(
-                'callback_data' => $callback_data
-            ));
+        $callbackPaymentId = $callbackData['id'] ?? null;
+        if (empty($callbackPaymentId)) {
+            $this->lunuLog('Missing payment ID in callback');
             return;
         }
 
-        if (empty($callback_data['shop_order_id'])) {
-            $this->lunu_log('Parameter order_id is empty');
+        $shopOrderId = $callbackData['shop_order_id'] ?? null;
+        if (empty($shopOrderId)) {
+            $this->lunuLog('Missing shop order ID in callback');
             return;
         }
-        $shop_order_id = $callback_data['shop_order_id'];
 
-        $callback_payment_status = strtolower($callback_data['status']);
-        $valid_statuses = [
-            LUNUPAYMENT_STATUS_AWAITING_CONFIRMATION,
-            LUNUPAYMENT_STATUS_PAID,
-            LUNUPAYMENT_STATUS_FAILED,
-            LUNUPAYMENT_STATUS_EXPIRED,
-            LUNUPAYMENT_STATUS_CANCELED
+        $callbackPaymentStatus = strtolower($callbackData['status'] ?? '');
+        $validStatuses = [
+            self::STATUS_AWAITING_CONFIRMATION,
+            self::STATUS_PAID,
+            self::STATUS_FAILED,
+            self::STATUS_EXPIRED,
+            self::STATUS_CANCELED
         ];
-        if (!in_array($callback_payment_status, $valid_statuses)) {
-            $this->lunu_log('Callback payment status is invalid', array(
-                'callback_payment_status' => $callback_payment_status,
-            ));
+        
+        if (!in_array($callbackPaymentStatus, $validStatuses, true)) {
+            $this->lunuLog('Invalid payment status in callback', [
+                'status' => $callbackPaymentStatus
+            ]);
             return;
         }
 
-        $order = $this->order->loadByIncrementId($shop_order_id);
+        $order = $this->order->loadByIncrementId($shopOrderId);
         if (empty($order) || !$order->getIncrementId()) {
-            $this->lunu_log('Magento Order #' . $shop_order_id . ' does not exist');
+            $this->lunuLog('Order not found', ['order_id' => $shopOrderId]);
             return;
         }
 
         $payment = $order->getPayment();
         if (empty($payment)) {
-            $this->lunu_log('Magento Payment of Order #' . $shop_order_id . ' does not exist');
+            $this->lunuLog('Payment not found for order', ['order_id' => $shopOrderId]);
             return;
         }
 
-        $lunu_payment_current_status = $payment->getAdditionalInformation('lunu_payment_status');
-        if (
-            $callback_payment_status == $lunu_payment_current_status
-            || $lunu_payment_current_status == LUNUPAYMENT_STATUS_PAID
-            || $lunu_payment_current_status == LUNUPAYMENT_STATUS_FAILED
-            || $lunu_payment_current_status == LUNUPAYMENT_STATUS_CANCELED
-            || $lunu_payment_current_status == LUNUPAYMENT_STATUS_EXPIRED
-        ) {
-            $this->lunu_log('Lunu Payment completed already', array(
-                'lunu_payment_current_status' => $lunu_payment_current_status,
-                'callback_payment_status' => $callback_payment_status
-            ));
+        $lunuPaymentCurrentStatus = $payment->getAdditionalInformation('lunu_payment_status');
+        $completedStatuses = [
+            self::STATUS_PAID,
+            self::STATUS_FAILED,
+            self::STATUS_CANCELED,
+            self::STATUS_EXPIRED
+        ];
+        
+        if ($callbackPaymentStatus === $lunuPaymentCurrentStatus || 
+            in_array($lunuPaymentCurrentStatus, $completedStatuses, true)) {
+            $this->lunuLog('Payment already processed', [
+                'current_status' => $lunuPaymentCurrentStatus,
+                'callback_status' => $callbackPaymentStatus
+            ]);
             return;
         }
 
-        $lunu_payment_id = $payment->getAdditionalInformation('lunu_payment_id');
-        if (empty($lunu_payment_id) || empty($callback_payment_id) || $lunu_payment_id != $callback_payment_id) {
-            $this->lunu_log('Order payment id does not match', array(
-                'callback_payment_id' => $callback_payment_id,
-                'payment_id' => $lunu_payment_id
-            ));
+        $lunuPaymentId = $payment->getAdditionalInformation('lunu_payment_id');
+        if (empty($lunuPaymentId) || $lunuPaymentId !== $callbackPaymentId) {
+            $this->lunuLog('Payment ID mismatch', [
+                'expected' => $lunuPaymentId,
+                'received' => $callbackPaymentId
+            ]);
             return;
         }
 
-        $lunu_payment = $this->request('get/' . $callback_payment_id);
+        $lunuPayment = $this->request('get/' . $callbackPaymentId);
 
-        $this->lunu_log('Checking payment', $lunu_payment);
+        $this->lunuLog('Payment verification', $lunuPayment);
 
-        if (empty($lunu_payment)) {
-            $this->lunu_log('Lunu Payment #' . $callback_payment_id . ' does not exist');
+        if (empty($lunuPayment)) {
+            $this->lunuLog('Payment not found in Lunu system', ['payment_id' => $callbackPaymentId]);
             return;
         }
 
-        $lunu_payment_status = strtolower($lunu_payment['status']);
-        if (!in_array($lunu_payment_status, $valid_statuses)) {
-            $this->lunu_log('Lunu Payment status is invalid', array(
-                'callback_payment_status' => $callback_payment_status,
-                'lunu_payment_status' => $lunu_payment_status
-            ));
+        $lunuPaymentStatus = strtolower($lunuPayment['status'] ?? '');
+        if (!in_array($lunuPaymentStatus, $validStatuses, true)) {
+            $this->lunuLog('Invalid payment status from API', ['status' => $lunuPaymentStatus]);
             return;
         }
 
-        $lunu_payment_amount = floatval($lunu_payment['amount']);
-        $order_amount = floatval($order->getGrandTotal());
+        $lunuPaymentAmount = (float)($lunuPayment['amount'] ?? 0);
+        $orderAmount = (float)$order->getGrandTotal();
 
-        if ($order_amount !== $lunu_payment_amount) {
-            $this->lunu_log('Incorrect payment amount', array(
-                'lunu_payment_amount' => $lunu_payment_amount,
-                'order_amount' => $order_amount
-            ));
+        if (abs($orderAmount - $lunuPaymentAmount) > 0.01) {
+            $this->lunuLog('Payment amount mismatch', [
+                'order_amount' => $orderAmount,
+                'payment_amount' => $lunuPaymentAmount
+            ]);
             return;
         }
 
-        $payment->setAdditionalInformation('lunu_payment_status', $lunu_payment_status);
+        $payment->setAdditionalInformation('lunu_payment_status', $lunuPaymentStatus);
         $config = $order->getConfig();
 
-        if ($lunu_payment_status == LUNUPAYMENT_STATUS_AWAITING_CONFIRMATION) {
+        if ($lunuPaymentStatus === self::STATUS_AWAITING_CONFIRMATION) {
             $order->setState(Order::STATE_PAYMENT_REVIEW);
             $order->setStatus($config->getStateDefaultStatus(Order::STATE_PAYMENT_REVIEW));
             $order->save();
-        } elseif ($lunu_payment_status == LUNUPAYMENT_STATUS_PAID) {
+            $this->lunuLog('Order status updated to payment review', ['order_id' => $shopOrderId]);
+        } elseif ($lunuPaymentStatus === self::STATUS_PAID) {
             $order->setState(Order::STATE_COMPLETE);
             $order->setStatus($config->getStateDefaultStatus(Order::STATE_COMPLETE));
             $order->save();
 
             try {
-              $this->orderSender->send($order);
+                $this->orderSender->send($order);
+                $this->lunuLog('Order completed and email sent', ['order_id' => $shopOrderId]);
             } catch (\Exception $e) {
-  //            $this->logger->critical($e);
+                $this->lunuLog('Failed to send order email', [
+                    'order_id' => $shopOrderId,
+                    'error' => $e->getMessage()
+                ]);
             }
-
-        } elseif (in_array($lunu_payment_status, array(
-            LUNUPAYMENT_STATUS_FAILED,
-            LUNUPAYMENT_STATUS_EXPIRED,
-            LUNUPAYMENT_STATUS_CANCELED
-        ))) {
-            $this->orderManagement->cancel($shop_order_id);
+        } elseif (in_array($lunuPaymentStatus, [
+            self::STATUS_FAILED,
+            self::STATUS_EXPIRED,
+            self::STATUS_CANCELED
+        ], true)) {
+            $this->orderManagement->cancel($shopOrderId);
+            $this->lunuLog('Order cancelled', [
+                'order_id' => $shopOrderId,
+                'reason' => $lunuPaymentStatus
+            ]);
         }
     }
 }

@@ -1,13 +1,14 @@
 /**
- * Lunu JS
+ * Lunu payment method renderer
  *
  * @category    Lunu
  * @package     Lunu_Merchant
  * @author      Lunu Solutions GmbH
  * @copyright   Lunu Solutions GmbH (https://lunu.io)
+ * @license     https://opensource.org/licenses/MIT The MIT License (MIT)
  */
- /*browser:true*/
- /*global define*/
+/*browser:true*/
+/*global define*/
  define(
      [
         'jquery',
