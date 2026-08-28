@@ -677,7 +677,7 @@ curl -X POST https://yourstore.com/lunu/payment/callback \
 **Diagnosis:**
 ```bash
 # Test SSL connectivity
-curl -v https://api.lunu.io
+curl -v https://api.lunupay.com
 
 # Check PHP cURL SSL support
 php -r "var_dump(curl_version());"

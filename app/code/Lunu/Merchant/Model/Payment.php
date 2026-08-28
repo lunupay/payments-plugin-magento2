@@ -56,8 +56,8 @@ class Payment extends AbstractMethod
     // API endpoints
     private const API_ENDPOINT_PRODUCTION = 'api.lunupay.com';
     private const API_ENDPOINT_SANDBOX = 'api.sandbox.lunupay.com';
-    private const WIDGET_VERSION_PRODUCTION = 'alpha';
-    private const WIDGET_VERSION_SANDBOX = 'sandbox';
+    private const WIDGET_ENDPOINT_PRODUCTION = 'widget.lunupay.com';
+    private const WIDGET_ENDPOINT_SANDBOX = 'widget.sandbox.lunupay.com';
 
     /**
      * @var string
@@ -203,14 +203,14 @@ class Payment extends AbstractMethod
     }
 
     /**
-     * Get widget version based on environment
+     * Get widget endpoint based on environment
      *
      * @param bool $sandbox
      * @return string
      */
-    private function getWidgetVersion(bool $sandbox): string
+    private function getWidgetEndpoint(bool $sandbox): string
     {
-        return $sandbox ? self::WIDGET_VERSION_SANDBOX : self::WIDGET_VERSION_PRODUCTION;
+        return $sandbox ? self::WIDGET_ENDPOINT_SANDBOX : self::WIDGET_ENDPOINT_PRODUCTION;
     }
 
     /**
@@ -236,7 +236,7 @@ class Payment extends AbstractMethod
             return null;
         }
 
-        $url = 'https://' . $this->getApiEndpoint($sandbox) . '/api/v1/payments/' . $route;
+        $url = 'https://' . $this->getApiEndpoint($sandbox) . '/legacy-api/v1/payments/' . $route;
 
         $curl = curl_init($url);
         if ($curl === false) {
@@ -337,9 +337,8 @@ class Payment extends AbstractMethod
         }
 
         $lunuPaymentId = $lunuPayment['id'] ?? null;
-        $confirmationToken = $lunuPayment['confirmation_token'] ?? null;
-        
-        if (empty($lunuPaymentId) || empty($confirmationToken)) {
+
+        if (empty($lunuPaymentId)) {
             $this->lunuLog('Invalid payment response', ['payment' => $lunuPayment]);
             return null;
         }
@@ -353,14 +352,11 @@ class Payment extends AbstractMethod
         
         return [
             'status' => true,
-            'payment_url' => 'https://widget.lunupay.com/' . 
-                $this->getWidgetVersion($sandbox) . 
-                '/#/?' . http_build_query([
-                    'action' => 'select',
-                    'token' => $confirmationToken,
+            'payment_url' => 'https://' . $this->getWidgetEndpoint($sandbox) .
+                '/?' . http_build_query([
+                    'order_id' => $lunuPaymentId,
                     'success' => $this->urlBuilder->getUrl('checkout/onepage/success'),
-                    'cancel' => $this->urlBuilder->getUrl('lunu/payment/cancelOrder'),
-                    'enableLunuGift' => $this->getConfigData('lunu_gift_enabled')
+                    'cancel' => $this->urlBuilder->getUrl('lunu/payment/cancelOrder')
                 ])
         ];
     }
